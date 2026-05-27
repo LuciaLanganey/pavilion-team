@@ -180,6 +180,7 @@ function contactsForVendor(doc: Doc<"vendors">): VendorContact[] {
     doc.description ??
     "Reach out for cooperative contract vehicles, quotes, and Pavilion-supported procurement.";
   const img = portraitUrlForSlug(doc.slug);
+  const spec = doc.specialties ?? [];
   return [
     {
       id: 0,
@@ -202,7 +203,6 @@ function contactsForVendor(doc: Doc<"vendors">): VendorContact[] {
         },
         facts: {
           responseTime: doc.responseTimeSummary ?? "Typical response times depend on request complexity.",
-          const spec = doc.specialties ?? [];
           preferences:
             spec.length > 0
               ? `Focus areas: ${spec.slice(0, 4).join(", ")}.`
