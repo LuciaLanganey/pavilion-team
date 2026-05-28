@@ -1,7 +1,6 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "convex/react";
 import { api } from "../../convex/_generated/api";
-import type { Doc } from "../../convex/_generated/dataModel";
 import PopupMenu, { type PopupMenuProps } from "./popup_menu";
 
 // ── SVG Icons ──────────────────────────────────────────────────────────────
@@ -142,6 +141,19 @@ type Vendor = {
   contacts: VendorContact[];
 };
 
+type VendorLike = {
+  name: string;
+  slug: string;
+  activeContractCount?: number;
+  location?: string;
+  specialties?: string[];
+  description?: string;
+  responseTimeSummary?: string;
+  offersGovernmentPricing?: boolean;
+  searchQuery?: string;
+  zipCode?: string;
+};
+
 function portraitUrlForSlug(slug: string): string {
   let n = 0;
   for (let i = 0; i < slug.length; i++) {
@@ -150,7 +162,7 @@ function portraitUrlForSlug(slug: string): string {
   return `https://randomuser.me/api/portraits/men/${n % 99}.jpg`;
 }
 
-function highlightsFromVendor(doc: Doc<"vendors">): { kind: ListHighlightKind; text: string }[] {
+function highlightsFromVendor(doc: VendorLike): { kind: ListHighlightKind; text: string }[] {
   const count = doc.activeContractCount ?? 0;
   const rows: { kind: ListHighlightKind; text: string }[] = [
     {
@@ -174,7 +186,7 @@ function highlightsFromVendor(doc: Doc<"vendors">): { kind: ListHighlightKind; t
   return rows.slice(0, 5);
 }
 
-function contactsForVendor(doc: Doc<"vendors">): VendorContact[] {
+function contactsForVendor(doc: VendorLike): VendorContact[] {
   const loc = doc.location ?? doc.zipCode ?? "United States";
   const bio =
     doc.description ??
@@ -213,18 +225,60 @@ function contactsForVendor(doc: Doc<"vendors">): VendorContact[] {
   ];
 }
 
-function vendorFromDoc(doc: Doc<"vendors">): Vendor {
+function vendorFromDoc(doc: VendorLike, logoVariant: VendorLogoVariant = "instaforce"): Vendor {
   const specialties = doc.specialties ?? [];
   return {
     id: doc.slug,
     name: doc.name,
-    logoVariant: "instaforce",
+    logoVariant,
     description: doc.description ?? "",
     listHighlights: highlightsFromVendor(doc),
     categories: specialties.length > 0 ? specialties : ["General supplies"],
     contacts: contactsForVendor(doc),
   };
 }
+
+const demoVendors: Vendor[] = [
+  vendorFromDoc(
+    {
+      name: "Cintas",
+      slug: "cintas",
+      activeContractCount: 37,
+      location: "Cincinnati, OH (national service)",
+      specialties: ["Uniforms", "Facility services", "First aid", "Safety supplies"],
+      description:
+        "National supplier for uniforms, mats, restroom supplies, first aid cabinets, and facility service programs used by public agencies.",
+      responseTimeSummary: "Typically responds within 1 business day",
+      offersGovernmentPricing: true,
+    },
+    "cintas",
+  ),
+  vendorFromDoc({
+    name: "InstaForce",
+    slug: "instaforce",
+    activeContractCount: 18,
+    location: "San Jose, CA",
+    specialties: ["Temporary staffing", "Event labor", "Warehouse support", "Facilities support"],
+    description:
+      "Regional staffing partner for short-term labor, facilities coverage, and operational support across education and municipal teams.",
+    responseTimeSummary: "Often same-day on active requests",
+    offersGovernmentPricing: true,
+  }),
+  vendorFromDoc(
+    {
+      name: "Imperial Dade",
+      slug: "imperial-dade",
+      activeContractCount: 64,
+      location: "Jersey City, NJ (nationwide distribution)",
+      specialties: ["Paper products", "Janitorial supplies", "Foodservice packaging", "Cleaning chemicals"],
+      description:
+        "Distributor focused on paper, packaging, janitorial, and sanitation supplies with cooperative purchasing support for large public-sector orders.",
+      responseTimeSummary: "Usually within 24-48 hours",
+      offersGovernmentPricing: true,
+    },
+    "imperial",
+  ),
+];
 
 function ListHighlightIcon({ kind }: { kind: ListHighlightKind }) {
   const classes = kind === "fast" ? "text-lime-500" : kind === "local" ? "text-teal-500" : kind === "response" ? "text-teal-600" : "text-lime-500";
@@ -283,7 +337,12 @@ function VendorLogo({ vendor }: { vendor: Vendor }) {
 
 export default function VendorDetailPage({ onOpenChat }: { onOpenChat?: () => void }) {
   const vendorDocs = useQuery(api.vendors.getAll);
-  const vendors = useMemo(() => (vendorDocs ?? []).map(vendorFromDoc), [vendorDocs]);
+  const vendors = useMemo(() => {
+    if (vendorDocs === undefined) {
+      return [];
+    }
+    return vendorDocs.length > 0 ? vendorDocs.map((doc) => vendorFromDoc(doc)) : demoVendors;
+  }, [vendorDocs]);
   const [selectedVendorId, setSelectedVendorId] = useState<string | null>(null);
   const [contactsOpen, setContactsOpen] = useState(true);
   const [contactPopupId, setContactPopupId] = useState<number | null>(null);
@@ -367,14 +426,6 @@ export default function VendorDetailPage({ onOpenChat }: { onOpenChat?: () => vo
                 {vendorDocs === undefined ? (
                   <div className="rounded-[1.75rem] border border-gray-200 bg-white p-10 text-center text-gray-500 shadow-sm">
                     Loading vendors…
-                  </div>
-                ) : vendors.length === 0 ? (
-                  <div className="rounded-[1.75rem] border border-amber-200 bg-amber-50 p-8 text-center shadow-sm">
-                    <p className="font-semibold text-amber-900">No vendors in the database yet.</p>
-                    <p className="mt-2 text-sm text-amber-800">
-                      From <code className="rounded bg-amber-100 px-1.5 py-0.5 text-xs">cs52-pavilion-app</code> run:{" "}
-                      <code className="rounded bg-amber-100 px-1.5 py-0.5 text-xs">npx convex run vendors:seed</code>
-                    </p>
                   </div>
                 ) : (
                   vendors.map((vendor) => (
