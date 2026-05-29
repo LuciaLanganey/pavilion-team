@@ -22,7 +22,9 @@ import type * as lib_email_sendEmail from "../lib/email/sendEmail.js";
 import type * as lib_email_templates_newMessageNotification from "../lib/email/templates/newMessageNotification.js";
 import type * as lib_email_types from "../lib/email/types.js";
 import type * as lib_helpers from "../lib/helpers.js";
+import type * as lib_nodeEnv from "../lib/nodeEnv.js";
 import type * as seed from "../seed.js";
+import type * as vendors from "../vendors.js";
 
 import type {
   ApiFromModules,
@@ -45,7 +47,9 @@ declare const fullApi: ApiFromModules<{
   "lib/email/templates/newMessageNotification": typeof lib_email_templates_newMessageNotification;
   "lib/email/types": typeof lib_email_types;
   "lib/helpers": typeof lib_helpers;
+  "lib/nodeEnv": typeof lib_nodeEnv;
   seed: typeof seed;
+  vendors: typeof vendors;
 }>;
 
 /**

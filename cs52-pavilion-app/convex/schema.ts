@@ -5,10 +5,32 @@ export default defineSchema({
   users: defineTable({
     name: v.string(),
     email: v.string(),
+    /** Profile picture URL */
     avatarUrl: v.optional(v.string()),
     tokenIdentifier: v.optional(v.string()),
     createdAt: v.number(),
     lastSeenAt: v.optional(v.number()),
+    username: v.optional(v.string()),
+    userRole: v.optional(v.union(v.literal("vendor"), v.literal("buyer"))),
+    /** For vendor-role users: the vendor company they represent */
+    vendorId: v.optional(v.id("vendors")),
+    /** Display / job role (not chat admin/member; see conversationMembers.role) */
+    role: v.optional(v.string()),
+    location: v.optional(v.string()),
+    bio: v.optional(v.string()),
+    phone: v.optional(v.string()),
+    website: v.optional(v.string()),
+    responseTime: v.optional(v.string()),
+    preferences: v.optional(
+      v.object({
+        theme: v.optional(
+          v.union(v.literal("light"), v.literal("dark"), v.literal("system")),
+        ),
+        emailNotifications: v.optional(v.boolean()),
+      }),
+    ),
+    companyName: v.optional(v.string()),
+    companyDescription: v.optional(v.string()),
   })
     .index("by_email", ["email"])
     .index("by_token", ["tokenIdentifier"]),
@@ -73,6 +95,7 @@ export default defineSchema({
     storageId: v.string(),
     fileName: v.string(),
     mimeType: v.string(),
+    
     sizeBytes: v.number(),
     createdAt: v.number(),
   })
@@ -88,6 +111,24 @@ export default defineSchema({
     reason: v.string(),
     rawThreadId: v.optional(v.string()),
   }).index("by_receivedAt", ["receivedAt"]),
+  
+  vendors: defineTable({
+    name: v.string(),
+    slug: v.string(),
+    activeContractCount: v.optional(v.number()),
+    location: v.optional(v.string()),
+    specialties: v.optional(v.array(v.string())),
+    description: v.optional(v.string()),
+    responseTimeSummary: v.optional(v.string()),
+    offersGovernmentPricing: v.optional(v.boolean()),
+    // Legacy URL-era rows (optional so old deployment data validates until `vendors:seed` runs)
+    supplierPageUrl: v.optional(v.string()),
+    requestShortId: v.optional(v.string()),
+    requestId: v.optional(v.string()),
+    searchQuery: v.optional(v.string()),
+    zipCode: v.optional(v.string()),
+    pageNavigationSource: v.optional(v.string()),
+  }).index("by_slug", ["slug"]),
 
   // AI-generated suggested questions, cached per vendor to avoid repeated LLM calls
   suggestedQuestions: defineTable({
