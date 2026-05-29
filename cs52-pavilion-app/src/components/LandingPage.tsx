@@ -215,8 +215,13 @@ export default function LandingPage({ onSelectUser }: { onSelectUser: (user: Use
           Who are you today?
         </h1>
         <p style={{ fontSize: 16, color: "#6b7280", margin: 0, lineHeight: 1.6 }}>
-          Select your account to access your conversations and marketplace activity.
+          Select any user in the database to access their conversations and marketplace activity.
         </p>
+        {users !== undefined && users.length > 0 && (
+          <p style={{ fontSize: 13, color: "#9ca3af", margin: "12px 0 0" }}>
+            Showing {users.length} database user{users.length === 1 ? "" : "s"}.
+          </p>
+        )}
       </div>
 
       {/* User grid */}
@@ -254,10 +259,10 @@ export default function LandingPage({ onSelectUser }: { onSelectUser: (user: Use
             gridTemplateColumns: "repeat(auto-fill, minmax(200px, 1fr))",
             gap: 16,
             width: "100%",
-            maxWidth: 900,
+            maxWidth: 1120,
           }}
         >
-          {(users as User[]).map((user) => (
+          {users.map((user) => (
             <UserCard key={user._id} user={user} onSelect={onSelectUser} />
           ))}
         </div>
