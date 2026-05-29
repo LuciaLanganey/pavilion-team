@@ -15,6 +15,7 @@ import type * as functions_messages_queries from "../functions/messages/queries.
 import type * as functions_notifications_emailNotifications from "../functions/notifications/emailNotifications.js";
 import type * as functions_users_mutations from "../functions/users/mutations.js";
 import type * as functions_users_queries from "../functions/users/queries.js";
+import type * as functions_vendors_suggestQuestions from "../functions/vendors/suggestQuestions.js";
 import type * as http from "../http.js";
 import type * as lib_email_index from "../lib/email/index.js";
 import type * as lib_email_sendEmail from "../lib/email/sendEmail.js";
@@ -37,6 +38,7 @@ declare const fullApi: ApiFromModules<{
   "functions/notifications/emailNotifications": typeof functions_notifications_emailNotifications;
   "functions/users/mutations": typeof functions_users_mutations;
   "functions/users/queries": typeof functions_users_queries;
+  "functions/vendors/suggestQuestions": typeof functions_vendors_suggestQuestions;
   http: typeof http;
   "lib/email/index": typeof lib_email_index;
   "lib/email/sendEmail": typeof lib_email_sendEmail;

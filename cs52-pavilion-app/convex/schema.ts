@@ -88,4 +88,11 @@ export default defineSchema({
     reason: v.string(),
     rawThreadId: v.optional(v.string()),
   }).index("by_receivedAt", ["receivedAt"]),
+
+  // AI-generated suggested questions, cached per vendor to avoid repeated LLM calls
+  suggestedQuestions: defineTable({
+    vendorKey: v.string(),
+    questions: v.array(v.string()),
+    generatedAt: v.number(),
+  }).index("by_vendorKey", ["vendorKey"]),
 });

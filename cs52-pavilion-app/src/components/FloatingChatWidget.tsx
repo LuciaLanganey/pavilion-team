@@ -9,6 +9,7 @@ import {
   useSendMessage,
   useMarkRead,
 } from "../chat/hooks";
+import { SuggestedQuestionsChips } from "../chat/SuggestedQuestions";
 import "../chat/chat.css";
 
 const DEMO_USER_EMAIL = "alice@example.com";
@@ -386,6 +387,8 @@ function MessageThread({
         )}
         <div ref={bottomRef} />
       </div>
+
+      <SuggestedQuestionsChips onSelect={(q) => setInputValue(q)} />
 
       {/* Composer */}
       <div
