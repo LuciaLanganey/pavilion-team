@@ -1,6 +1,5 @@
 import { query } from "../../_generated/server";
 import { v } from "convex/values";
-import { Doc } from "../../_generated/dataModel";
 
 export const getUser = query({
   args: { userId: v.id("users") },
@@ -29,9 +28,11 @@ export const getUsersByIds = query({
 
 export const listRepsByVendor = query({
   args: { vendorId: v.id("vendors") },
-  handler: async (ctx, { vendorId }): Promise<Doc<"users">[]> => {
-    const all = await ctx.db.query("users").collect();
-    return all.filter((u) => u.vendorId === vendorId);
+  handler: async (ctx, { vendorId }) => {
+    return await ctx.db
+      .query("users")
+      .filter((q) => q.eq(q.field("vendorId"), vendorId))
+      .collect();
   },
 });
 
