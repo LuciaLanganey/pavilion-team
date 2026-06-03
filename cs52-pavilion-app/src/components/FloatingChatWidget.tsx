@@ -1,8 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
-import { useQuery } from "convex/react";
-import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
-// useQuery and api are used by ActiveConvHeader (getConversationMembers)
 import {
   useConversations,
   useConversationMembers,

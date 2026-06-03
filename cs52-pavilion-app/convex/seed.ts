@@ -1,9 +1,26 @@
 import { mutation } from "./_generated/server";
 import { v } from "convex/values";
 
+const PLAIN_AVATAR_BACKGROUNDS = [
+  "6366f1",
+  "8b5cf6",
+  "0891b2",
+  "059669",
+  "d97706",
+  "dc2626",
+  "db2777",
+  "7c3aed",
+];
+
 function avatarUrlFor(name: string) {
   const seed = encodeURIComponent(name);
   return `https://api.dicebear.com/7.x/avataa/svg?seed=${seed}`;
+}
+
+function plainAvatarUrlFor(name: string, index: number) {
+  const seed = encodeURIComponent(name);
+  const backgroundColor = PLAIN_AVATAR_BACKGROUNDS[index % PLAIN_AVATAR_BACKGROUNDS.length];
+  return `https://api.dicebear.com/7.x/initials/svg?seed=${seed}&backgroundColor=${backgroundColor}&textColor=ffffff&fontWeight=700`;
 }
 
 function demoProfileForUser(args: { name: string; variant: number; userRole?: "vendor" | "buyer" }) {
@@ -336,6 +353,30 @@ export const seedExtraUsers = mutation({
   },
 });
 
+/**
+ * Replaces every user's profile image with a plain initials avatar.
+ * Each row gets a rotating solid background color.
+ *   npx convex run seed:replaceUserAvatars
+ */
+export const replaceUserAvatars = mutation({
+  args: {},
+  returns: v.object({ patched: v.number(), total: v.number() }),
+  handler: async (ctx) => {
+    const users = await ctx.db.query("users").order("asc").collect();
+    let patched = 0;
+
+    for (let i = 0; i < users.length; i++) {
+      const user = users[i];
+      await ctx.db.patch(user._id, {
+        avatarUrl: plainAvatarUrlFor(user.name, i),
+      });
+      patched++;
+    }
+
+    return { patched, total: users.length };
+  },
+});
+
 export const migrateSellerToBuyer = mutation({
   args: {},
   handler: async (ctx) => {
@@ -378,5 +419,70 @@ export const assignVendorCompanies = mutation({
       assigned++;
     }
     return { assigned, total: vendorUsers.length };
+  },
+});
+
+function randomishVendorIndex(userId: string, vendorCount: number, salt: number) {
+  let hash = salt;
+  for (let i = 0; i < userId.length; i++) {
+    hash = (hash * 33 + userId.charCodeAt(i)) >>> 0;
+  }
+  return hash % vendorCount;
+}
+
+/**
+ * Overwrite every vendor-role user's company assignment with one vendor.
+ * This drives the per-vendor contact list in `vendors:getAll`.
+ *   npx convex run seed:randomlyAssignVendorUsers
+ */
+export const randomlyAssignVendorUsers = mutation({
+  args: {},
+  returns: v.object({
+    assigned: v.number(),
+    totalVendorUsers: v.number(),
+    totalVendors: v.number(),
+    vendorCounts: v.array(
+      v.object({
+        vendorId: v.id("vendors"),
+        vendorName: v.string(),
+        contacts: v.number(),
+      }),
+    ),
+    message: v.optional(v.string()),
+  }),
+  handler: async (ctx) => {
+    const vendors = await ctx.db.query("vendors").order("asc").collect();
+    if (vendors.length === 0) {
+      return {
+        assigned: 0,
+        totalVendorUsers: 0,
+        totalVendors: 0,
+        vendorCounts: [],
+        message: "No vendors found - run vendors:seed first.",
+      };
+    }
+
+    const vendorUsers = (await ctx.db.query("users").collect()).filter(
+      (user) => user.userRole === "vendor",
+    );
+    const counts = new Map(vendors.map((vendor) => [vendor._id, 0]));
+    const salt = Date.now();
+
+    for (const user of vendorUsers) {
+      const vendor = vendors[randomishVendorIndex(user._id, vendors.length, salt)];
+      await ctx.db.patch(user._id, { vendorId: vendor._id });
+      counts.set(vendor._id, (counts.get(vendor._id) ?? 0) + 1);
+    }
+
+    return {
+      assigned: vendorUsers.length,
+      totalVendorUsers: vendorUsers.length,
+      totalVendors: vendors.length,
+      vendorCounts: vendors.map((vendor) => ({
+        vendorId: vendor._id,
+        vendorName: vendor.name,
+        contacts: counts.get(vendor._id) ?? 0,
+      })),
+    };
   },
 });

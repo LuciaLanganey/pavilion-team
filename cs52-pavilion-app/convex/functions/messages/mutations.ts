@@ -1,11 +1,42 @@
-import { mutation, internalMutation } from "../../_generated/server";
+import { mutation, internalMutation, type MutationCtx } from "../../_generated/server";
 import { v } from "convex/values";
 import { internal } from "../../_generated/api";
+import type { Id } from "../../_generated/dataModel";
 import { now, requireConversationMember } from "../../lib/helpers";
 
 function previewFromContent(content: string, max = 80): string {
   const t = content.trim().replace(/\s+/g, " ");
   return t.length <= max ? t : `${t.slice(0, max - 1)}…`;
+}
+
+async function findExistingDm(
+  ctx: MutationCtx,
+  userIdA: Id<"users">,
+  userIdB: Id<"users">,
+): Promise<Id<"conversations"> | null> {
+  const memberships = await ctx.db
+    .query("conversationMembers")
+    .withIndex("by_userId", (q) => q.eq("userId", userIdA))
+    .collect();
+
+  for (const membership of memberships) {
+    const conversation = await ctx.db.get(membership.conversationId);
+    if (!conversation || conversation.isGroup) continue;
+
+    const members = await ctx.db
+      .query("conversationMembers")
+      .withIndex("by_conversationId", (q) =>
+        q.eq("conversationId", conversation._id),
+      )
+      .collect();
+
+    const ids = new Set(members.map((member) => member.userId));
+    if (ids.size === 2 && ids.has(userIdA) && ids.has(userIdB)) {
+      return conversation._id;
+    }
+  }
+
+  return null;
 }
 
 // ── Public mutations ──────────────────────────────────────────────────────────
@@ -61,6 +92,82 @@ export const sendMessage = mutation({
         contentType: args.contentType,
       },
     );
+  },
+});
+
+export const sendDirectMessage = mutation({
+  args: {
+    creatorUserId: v.id("users"),
+    otherUserId: v.id("users"),
+    content: v.string(),
+  },
+  returns: v.id("conversations"),
+  handler: async (ctx, { creatorUserId, otherUserId, content }) => {
+    const trimmed = content.trim();
+    if (!trimmed) {
+      throw new Error("Message cannot be empty.");
+    }
+    if (creatorUserId === otherUserId) {
+      throw new Error("Cannot start a DM with yourself.");
+    }
+
+    const sender = await ctx.db.get(creatorUserId);
+    const t = now();
+    let conversationId = await findExistingDm(ctx, creatorUserId, otherUserId);
+
+    if (conversationId === null) {
+      conversationId = await ctx.db.insert("conversations", {
+        isGroup: false,
+        createdBy: creatorUserId,
+        createdAt: t,
+        lastMessageAt: t,
+      });
+
+      await ctx.db.insert("conversationMembers", {
+        conversationId,
+        userId: creatorUserId,
+        joinedAt: t,
+        role: "admin",
+      });
+      await ctx.db.insert("conversationMembers", {
+        conversationId,
+        userId: otherUserId,
+        joinedAt: t,
+        role: "member",
+      });
+    }
+
+    await ctx.db.insert("messages", {
+      conversationId,
+      senderId: creatorUserId,
+      content: trimmed,
+      contentType: "text",
+      createdAt: t,
+      isDeleted: false,
+      source: "app",
+    });
+
+    const preview = sender
+      ? `${sender.name}: ${previewFromContent(trimmed)}`
+      : previewFromContent(trimmed);
+
+    await ctx.db.patch(conversationId, {
+      lastMessageAt: t,
+      lastMessagePreview: preview,
+    });
+
+    await ctx.scheduler.runAfter(
+      0,
+      internal.functions.notifications.emailNotifications.notifyRecipients,
+      {
+        conversationId,
+        senderId: creatorUserId,
+        messageContent: trimmed,
+        contentType: "text",
+      },
+    );
+
+    return conversationId;
   },
 });
 

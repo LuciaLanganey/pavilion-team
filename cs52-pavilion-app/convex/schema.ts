@@ -14,6 +14,8 @@ export default defineSchema({
     userRole: v.optional(v.union(v.literal("vendor"), v.literal("buyer"))),
     /** For vendor-role users: the vendor company they represent */
     vendorId: v.optional(v.id("vendors")),
+    /** For buyer-role users: the vendor currently assigned to them */
+    assignedVendorId: v.optional(v.id("vendors")),
     /** Display / job role (not chat admin/member; see conversationMembers.role) */
     role: v.optional(v.string()),
     location: v.optional(v.string()),
@@ -33,7 +35,9 @@ export default defineSchema({
     companyDescription: v.optional(v.string()),
   })
     .index("by_email", ["email"])
-    .index("by_token", ["tokenIdentifier"]),
+    .index("by_token", ["tokenIdentifier"])
+    .index("by_vendorId", ["vendorId"])
+    .index("by_assignedVendorId", ["assignedVendorId"]),
 
   conversations: defineTable({
     title: v.optional(v.string()),

@@ -1,6 +1,41 @@
 import { mutation, query } from "./_generated/server";
 import { v } from "convex/values";
 
+const vendorContact = v.object({
+  _id: v.id("users"),
+  name: v.string(),
+  email: v.string(),
+  avatarUrl: v.optional(v.string()),
+  role: v.optional(v.string()),
+  location: v.optional(v.string()),
+  bio: v.optional(v.string()),
+  phone: v.optional(v.string()),
+  website: v.optional(v.string()),
+  responseTime: v.optional(v.string()),
+  companyName: v.optional(v.string()),
+  companyDescription: v.optional(v.string()),
+});
+
+const vendorSummary = v.object({
+  _id: v.id("vendors"),
+  _creationTime: v.number(),
+  name: v.string(),
+  slug: v.string(),
+  activeContractCount: v.optional(v.number()),
+  location: v.optional(v.string()),
+  specialties: v.optional(v.array(v.string())),
+  description: v.optional(v.string()),
+  responseTimeSummary: v.optional(v.string()),
+  offersGovernmentPricing: v.optional(v.boolean()),
+  supplierPageUrl: v.optional(v.string()),
+  requestShortId: v.optional(v.string()),
+  requestId: v.optional(v.string()),
+  searchQuery: v.optional(v.string()),
+  zipCode: v.optional(v.string()),
+  pageNavigationSource: v.optional(v.string()),
+  contacts: v.array(vendorContact),
+});
+
 const DEMO_VENDORS = [
   {
     name: "Office Depot",
@@ -57,8 +92,49 @@ const DEMO_VENDORS = [
 
 export const getAll = query({
   args: {},
+  returns: v.array(vendorSummary),
   handler: async (ctx) => {
-    return await ctx.db.query("vendors").collect();
+    const vendors = await ctx.db.query("vendors").order("asc").collect();
+    return await Promise.all(
+      vendors.map(async (vendor) => {
+        const users = await ctx.db
+          .query("users")
+          .withIndex("by_vendorId", (q) => q.eq("vendorId", vendor._id))
+          .collect();
+        const contacts = users
+          .filter((user) => user.userRole === "vendor")
+          .map(
+            ({
+              _id,
+              name,
+              email,
+              avatarUrl,
+              role,
+              location,
+              bio,
+              phone,
+              website,
+              responseTime,
+              companyName,
+              companyDescription,
+            }) => ({
+              _id,
+              name,
+              email,
+              avatarUrl,
+              role,
+              location,
+              bio,
+              phone,
+              website,
+              responseTime,
+              companyName,
+              companyDescription,
+            }),
+          );
+        return { ...vendor, contacts };
+      }),
+    );
   },
 });
 

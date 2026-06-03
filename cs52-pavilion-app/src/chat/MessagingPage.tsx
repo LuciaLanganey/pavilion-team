@@ -8,7 +8,9 @@ import {
   useConversationMembers,
   useMessages,
   useSendMessage,
+  useSendDirectMessage,
   useMarkRead,
+  useUser,
 } from "./hooks";
 import { useExportPdf } from "./ExportPdfButton";
 import { SuggestedQuestionsChips } from "./SuggestedQuestions";
@@ -526,17 +528,93 @@ function ChatThread({
   );
 }
 
+function PendingDirectMessage({
+  currentUserId,
+  recipientId,
+  onCreated,
+}: {
+  currentUserId: Id<"users">;
+  recipientId: Id<"users">;
+  onCreated: (conversationId: Id<"conversations">) => void;
+}) {
+  const recipient = useUser(recipientId);
+  const sendDirectMessage = useSendDirectMessage();
+  const [inputValue, setInputValue] = useState("");
+  const [isSending, setIsSending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const handleSend = async () => {
+    const content = inputValue.trim();
+    if (!content || isSending) return;
+    setIsSending(true);
+    setError(null);
+    try {
+      const conversationId = await sendDirectMessage({
+        creatorUserId: currentUserId,
+        otherUserId: recipientId,
+        content,
+      });
+      setInputValue("");
+      onCreated(conversationId);
+    } catch (err) {
+      console.error("Failed to send first direct message:", err);
+      setError("Could not send message. Please try again.");
+    } finally {
+      setIsSending(false);
+    }
+  };
+
+  return (
+    <div className="chat-thread">
+      <div className="chat-thread-header">
+        <span className="chat-thread-title">
+          {recipient ? `New chat with ${recipient.name}` : "New vendor chat"}
+        </span>
+      </div>
+      <div className="chat-messages-list">
+        <p className="chat-empty">
+          This conversation will be saved after you send the first message.
+        </p>
+      </div>
+      {error && <div className="chat-menu-error">{error}</div>}
+      <Composer
+        inputValue={inputValue}
+        onChange={setInputValue}
+        onSend={() => void handleSend()}
+      />
+    </div>
+  );
+}
+
 // ── Messaging page ────────────────────────────────────────────────────────────
 
 export default function MessagingPage({
   onCollapseToMain,
   currentUserId,
+  initialConversationId,
+  pendingRecipientId,
+  onConversationCreated,
 }: {
   onCollapseToMain?: (convId: Id<"conversations">) => void;
   currentUserId: Id<"users">;
+  initialConversationId?: Id<"conversations"> | null;
+  pendingRecipientId?: Id<"users"> | null;
+  onConversationCreated?: (conversationId: Id<"conversations">) => void;
 }) {
   const [activeConversationId, setActiveConversationId] =
-    useState<Id<"conversations"> | null>(null);
+    useState<Id<"conversations"> | null>(initialConversationId ?? null);
+
+  useEffect(() => {
+    if (initialConversationId) {
+      setActiveConversationId(initialConversationId);
+    }
+  }, [initialConversationId]);
+
+  useEffect(() => {
+    if (pendingRecipientId) {
+      setActiveConversationId(null);
+    }
+  }, [pendingRecipientId]);
 
   return (
     <div className="chat-messaging-layout">
@@ -552,6 +630,15 @@ export default function MessagingPage({
             conversationId={activeConversationId}
             currentUserId={currentUserId}
             onCollapseToMain={onCollapseToMain ?? (() => {})}
+          />
+        ) : pendingRecipientId ? (
+          <PendingDirectMessage
+            currentUserId={currentUserId}
+            recipientId={pendingRecipientId}
+            onCreated={(conversationId) => {
+              setActiveConversationId(conversationId);
+              onConversationCreated?.(conversationId);
+            }}
           />
         ) : (
           <div className="chat-empty chat-empty--main">

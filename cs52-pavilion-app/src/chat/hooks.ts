@@ -68,6 +68,10 @@ export function useSendMessage() {
   return useMutation(api.functions.messages.mutations.sendMessage);
 }
 
+export function useSendDirectMessage() {
+  return useMutation(api.functions.messages.mutations.sendDirectMessage);
+}
+
 export function useMarkRead() {
   return useMutation(api.functions.messages.mutations.markConversationRead);
 }

@@ -1,11 +1,22 @@
 import { v } from "convex/values";
 import { action, internalMutation, internalQuery } from "../../_generated/server";
 import { internal } from "../../_generated/api";
+import { nodeEnv } from "../../lib/nodeEnv";
 
 // ── Cache lookup ───────────────────────────────────────────────────────────────
 
 export const getCachedQuestions = internalQuery({
   args: { vendorKey: v.string() },
+  returns: v.union(
+    v.object({
+      _id: v.id("suggestedQuestions"),
+      _creationTime: v.number(),
+      vendorKey: v.string(),
+      questions: v.array(v.string()),
+      generatedAt: v.number(),
+    }),
+    v.null(),
+  ),
   handler: async (ctx, { vendorKey }) => {
     return ctx.db
       .query("suggestedQuestions")
@@ -18,6 +29,7 @@ export const getCachedQuestions = internalQuery({
 
 export const saveQuestions = internalMutation({
   args: { vendorKey: v.string(), questions: v.array(v.string()) },
+  returns: v.null(),
   handler: async (ctx, { vendorKey, questions }) => {
     const existing = await ctx.db
       .query("suggestedQuestions")
@@ -32,6 +44,7 @@ export const saveQuestions = internalMutation({
         generatedAt: Date.now(),
       });
     }
+    return null;
   },
 });
 
@@ -44,15 +57,16 @@ export const getOrGenerateSuggestedQuestions = action({
     description: v.string(),
     categories: v.array(v.string()),
   },
-  handler: async (ctx, { vendorKey, vendorName, description, categories }) => {
+  returns: v.array(v.string()),
+  handler: async (ctx, { vendorKey, vendorName, description, categories }): Promise<string[]> => {
     // Return cached result immediately if available
-    const cached = await ctx.runQuery(
+    const cached: { questions: string[] } | null = await ctx.runQuery(
       internal.functions.vendors.suggestQuestions.getCachedQuestions,
       { vendorKey },
     );
     if (cached) return cached.questions;
 
-    const apiKey = process.env.OPENROUTER_API_KEY;
+    const apiKey = nodeEnv("OPENROUTER_API_KEY");
     if (!apiKey) throw new Error("OPENROUTER_API_KEY environment variable not set");
 
     const prompt = `You are helping a public procurement buyer prepare to message vendor "${vendorName}".
@@ -78,7 +92,7 @@ Example: ["Do you offer volume discounts for annual contracts?", "What is your t
         "X-Title": "Pavilion Procurement",
       },
       body: JSON.stringify({
-        model: "google/gemini-2.0-flash-001",
+        model: "google/gemini-2.5-flash",
         messages: [{ role: "user", content: prompt }],
         temperature: 0.5,
         max_tokens: 400,

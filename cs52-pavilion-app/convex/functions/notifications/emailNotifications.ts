@@ -1,6 +1,7 @@
 import { internalAction } from "../../_generated/server";
 import { v } from "convex/values";
 import { api } from "../../_generated/api";
+import type { Id } from "../../_generated/dataModel";
 import { sendEmail } from "../../lib/email/sendEmail";
 import {
   renderNewMessageNotificationHtml,
@@ -8,6 +9,16 @@ import {
 } from "../../lib/email/templates/newMessageNotification";
 import { generateThreadId } from "../../lib/helpers";
 import { nodeEnv } from "../../lib/nodeEnv";
+
+type ConversationMemberWithUser = {
+  userId: Id<"users">;
+  user: { email: string; name: string } | null;
+};
+
+type EmailRecipient = {
+  userId: Id<"users">;
+  user: { email: string; name: string };
+};
 
 /**
  * Sends email notifications to every conversation member except the sender.
@@ -60,14 +71,15 @@ export const notifyRecipients = internalAction({
         ? `${messageContent.slice(0, 297)}…`
         : messageContent;
 
-    const recipients = members.filter(
-      (m) => m.userId !== senderId && m.user?.email,
+    const typedMembers = members as ConversationMemberWithUser[];
+    const recipients = typedMembers.filter(
+      (m): m is EmailRecipient => m.userId !== senderId && m.user?.email !== undefined,
     );
 
     await Promise.all(
       recipients.map(async (member) => {
-        const recipientEmail = member.user!.email;
-        const recipientName = member.user!.name;
+        const recipientEmail = member.user.email;
+        const recipientName = member.user.name;
 
         const subject = `New message from ${sender.name}: ${conversationTitle} [thread:${threadId}]`;
         const replyTo = `replies+${threadId}@${replyDomain}`;

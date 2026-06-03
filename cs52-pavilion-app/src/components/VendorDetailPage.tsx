@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "convex/react";
 import { api } from "../../convex/_generated/api";
+import type { Id } from "../../convex/_generated/dataModel";
 import PopupMenu, { type PopupMenuProps } from "./popup_menu";
 
 // ── SVG Icons ──────────────────────────────────────────────────────────────
@@ -124,10 +125,12 @@ type VendorLogoVariant = "cintas" | "instaforce" | "imperial";
 
 type VendorContact = {
   id: number;
+  userId: Id<"users">;
   name: string;
   role: string;
   location: string;
   image: string;
+  email: string;
   popup: Omit<PopupMenuProps, "onOpenChat">;
 };
 
@@ -141,6 +144,21 @@ type Vendor = {
   contacts: VendorContact[];
 };
 
+type DbVendorContact = {
+  _id: Id<"users">;
+  name: string;
+  email: string;
+  avatarUrl?: string;
+  role?: string;
+  location?: string;
+  bio?: string;
+  phone?: string;
+  website?: string;
+  responseTime?: string;
+  companyName?: string;
+  companyDescription?: string;
+};
+
 type VendorLike = {
   name: string;
   slug: string;
@@ -152,14 +170,12 @@ type VendorLike = {
   offersGovernmentPricing?: boolean;
   searchQuery?: string;
   zipCode?: string;
+  supplierPageUrl?: string;
+  contacts?: DbVendorContact[];
 };
 
-function portraitUrlForSlug(slug: string): string {
-  let n = 0;
-  for (let i = 0; i < slug.length; i++) {
-    n += slug.charCodeAt(i);
-  }
-  return `https://randomuser.me/api/portraits/men/${n % 99}.jpg`;
+function initialsAvatarUrl(name: string): string {
+  return `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(name)}&backgroundColor=6366f1&textColor=ffffff&fontWeight=700`;
 }
 
 function highlightsFromVendor(doc: VendorLike): { kind: ListHighlightKind; text: string }[] {
@@ -191,94 +207,66 @@ function contactsForVendor(doc: VendorLike): VendorContact[] {
   const bio =
     doc.description ??
     "Reach out for cooperative contract vehicles, quotes, and Pavilion-supported procurement.";
-  const img = portraitUrlForSlug(doc.slug);
   const spec = doc.specialties ?? [];
-  return [
-    {
-      id: 0,
-      name: `${doc.name} — sales`,
-      role: "Primary contact for quotes and contract programs",
-      location: loc,
+  return (doc.contacts ?? []).map((contact, index) => {
+    const contactLocation = contact.location ?? loc;
+    const contactBio = contact.bio ?? contact.companyDescription ?? bio;
+    const img = contact.avatarUrl ?? initialsAvatarUrl(contact.name);
+    return {
+      id: index,
+      userId: contact._id,
+      name: contact.name,
+      role: contact.role ?? contact.companyName ?? "Vendor contact",
+      location: contactLocation,
       image: img,
+      email: contact.email,
       popup: {
         image: img,
         profile: {
-          name: `${doc.name} team`,
-          role: "Sales & cooperative contracts",
-          location: loc,
-          bio,
+          name: contact.name,
+          role: contact.role ?? contact.companyName ?? `${doc.name} contact`,
+          location: contactLocation,
+          bio: contactBio,
         },
         contact: {
-          email: `hello@${doc.slug}.example`,
-          phoneNumber: "(555) 010-0000",
-          website: `https://www.${doc.slug}.example`,
+          email: contact.email,
+          phoneNumber: contact.phone ?? "No phone on file",
+          website: contact.website ?? doc.supplierPageUrl ?? "",
         },
         facts: {
-          responseTime: doc.responseTimeSummary ?? "Typical response times depend on request complexity.",
+          responseTime:
+            contact.responseTime ??
+            doc.responseTimeSummary ??
+            "Typical response times depend on request complexity.",
           preferences:
             spec.length > 0
               ? `Focus areas: ${spec.slice(0, 4).join(", ")}.`
               : "Open to detailed line-item RFPs and cooperative purchasing.",
         },
       },
-    },
-  ];
+    };
+  });
 }
 
-function vendorFromDoc(doc: VendorLike, logoVariant: VendorLogoVariant = "instaforce"): Vendor {
+function logoVariantForVendor(doc: VendorLike): VendorLogoVariant {
+  const key = `${doc.name} ${doc.slug}`.toLowerCase();
+  if (key.includes("cintas")) return "cintas";
+  if (key.includes("imperial")) return "imperial";
+  return "instaforce";
+}
+
+function vendorFromDoc(doc: VendorLike): Vendor {
   const specialties = doc.specialties ?? [];
   return {
     id: doc.slug,
     name: doc.name,
-    logoVariant,
+    logoVariant: logoVariantForVendor(doc),
     description: doc.description ?? "",
     listHighlights: highlightsFromVendor(doc),
     categories: specialties.length > 0 ? specialties : ["General supplies"],
     contacts: contactsForVendor(doc),
   };
 }
-
-const demoVendors: Vendor[] = [
-  vendorFromDoc(
-    {
-      name: "Cintas",
-      slug: "cintas",
-      activeContractCount: 37,
-      location: "Cincinnati, OH (national service)",
-      specialties: ["Uniforms", "Facility services", "First aid", "Safety supplies"],
-      description:
-        "National supplier for uniforms, mats, restroom supplies, first aid cabinets, and facility service programs used by public agencies.",
-      responseTimeSummary: "Typically responds within 1 business day",
-      offersGovernmentPricing: true,
-    },
-    "cintas",
-  ),
-  vendorFromDoc({
-    name: "InstaForce",
-    slug: "instaforce",
-    activeContractCount: 18,
-    location: "San Jose, CA",
-    specialties: ["Temporary staffing", "Event labor", "Warehouse support", "Facilities support"],
-    description:
-      "Regional staffing partner for short-term labor, facilities coverage, and operational support across education and municipal teams.",
-    responseTimeSummary: "Often same-day on active requests",
-    offersGovernmentPricing: true,
-  }),
-  vendorFromDoc(
-    {
-      name: "Imperial Dade",
-      slug: "imperial-dade",
-      activeContractCount: 64,
-      location: "Jersey City, NJ (nationwide distribution)",
-      specialties: ["Paper products", "Janitorial supplies", "Foodservice packaging", "Cleaning chemicals"],
-      description:
-        "Distributor focused on paper, packaging, janitorial, and sanitation supplies with cooperative purchasing support for large public-sector orders.",
-      responseTimeSummary: "Usually within 24-48 hours",
-      offersGovernmentPricing: true,
-    },
-    "imperial",
-  ),
-];
 
 function ListHighlightIcon({ kind }: { kind: ListHighlightKind }) {
   const classes = kind === "fast" ? "text-lime-500" : kind === "local" ? "text-teal-500" : kind === "response" ? "text-teal-600" : "text-lime-500";
@@ -335,13 +323,13 @@ function VendorLogo({ vendor }: { vendor: Vendor }) {
 
 // ── Component ──────────────────────────────────────────────────────────────
 
-export default function VendorDetailPage({ onOpenChat }: { onOpenChat?: () => void }) {
+export default function VendorDetailPage({ onOpenChat }: { onOpenChat?: (userId: Id<"users">) => void }) {
   const vendorDocs = useQuery(api.vendors.getAll);
   const vendors = useMemo(() => {
     if (vendorDocs === undefined) {
       return [];
     }
-    return vendorDocs.length > 0 ? vendorDocs.map((doc) => vendorFromDoc(doc)) : demoVendors;
+    return vendorDocs.map((doc) => vendorFromDoc(doc));
   }, [vendorDocs]);
   const [selectedVendorId, setSelectedVendorId] = useState<string | null>(null);
   const [contactsOpen, setContactsOpen] = useState(true);
@@ -399,9 +387,6 @@ export default function VendorDetailPage({ onOpenChat }: { onOpenChat?: () => vo
             </button>
           </div>
           <div className="flex items-center gap-5 text-sm">
-            <div className="w-8 h-8 rounded-full bg-violet-500 text-white flex items-center justify-center font-semibold text-xs tracking-wide select-none">
-              SA
-            </div>
             <button className="text-gray-600 hover:text-gray-900 font-medium">Share</button>
             <button className="text-gray-600 hover:text-gray-900 font-medium">Download PDF</button>
             <button className="text-gray-600 hover:text-gray-900 font-medium">Help</button>
@@ -427,6 +412,11 @@ export default function VendorDetailPage({ onOpenChat }: { onOpenChat?: () => vo
                   <div className="rounded-[1.75rem] border border-gray-200 bg-white p-10 text-center text-gray-500 shadow-sm">
                     Loading vendors…
                   </div>
+                ) : vendors.length === 0 ? (
+                  <div className="rounded-[1.75rem] border border-gray-200 bg-white p-10 text-center text-gray-500 shadow-sm">
+                    <p className="font-semibold text-gray-700">No vendors found in the database.</p>
+                    <p className="mt-2 text-sm">Add rows to the Convex vendors table to populate this page.</p>
+                  </div>
                 ) : (
                   vendors.map((vendor) => (
                     <button
@@ -448,13 +438,19 @@ export default function VendorDetailPage({ onOpenChat }: { onOpenChat?: () => vo
                             {vendor.name}
                           </h1>
                         </div>
-                        <a
-                          href={`mailto:hello@${vendor.id}.example`}
-                          className="shrink-0 rounded-2xl border border-indigo-700 px-4 py-2 text-sm font-semibold text-indigo-700 hover:bg-indigo-50"
-                          onClick={(event) => event.stopPropagation()}
-                        >
-                          Email this vendor
-                        </a>
+                        {vendor.contacts[0] ? (
+                          <a
+                            href={`mailto:${vendor.contacts[0].email}`}
+                            className="shrink-0 rounded-2xl border border-indigo-700 px-4 py-2 text-sm font-semibold text-indigo-700 hover:bg-indigo-50"
+                            onClick={(event) => event.stopPropagation()}
+                          >
+                            Email this vendor
+                          </a>
+                        ) : (
+                          <span className="shrink-0 rounded-2xl border border-gray-200 px-4 py-2 text-sm font-semibold text-gray-400">
+                            No contact email
+                          </span>
+                        )}
                       </div>
 
                       <div className="mt-5 flex flex-wrap gap-x-6 gap-y-3 text-[15px] text-gray-700">
@@ -522,7 +518,11 @@ export default function VendorDetailPage({ onOpenChat }: { onOpenChat?: () => vo
 
                       {contactsOpen && (
                         <div>
-                          {selectedVendor.contacts.map((contact) => (
+                          {selectedVendor.contacts.length === 0 ? (
+                            <div className="px-4 py-5 text-sm text-gray-500">
+                              No database contacts are assigned to this vendor yet.
+                            </div>
+                          ) : selectedVendor.contacts.map((contact) => (
                             <button
                               key={contact.id}
                               type="button"
@@ -579,7 +579,10 @@ export default function VendorDetailPage({ onOpenChat }: { onOpenChat?: () => vo
             <div id="contact-popup-title" className="sr-only">
               {selectedContact.popup.profile.name} profile
             </div>
-            <PopupMenu {...selectedContact.popup} onOpenChat={onOpenChat} />
+            <PopupMenu
+              {...selectedContact.popup}
+              onOpenChat={() => onOpenChat?.(selectedContact.userId)}
+            />
           </div>
         </div>
       )}

@@ -14,19 +14,6 @@ type SelectedUser = {
   userRole?: "vendor" | "buyer";
 };
 
-const AVATAR_COLORS = [
-  "#6366f1", "#8b5cf6", "#0891b2", "#059669", "#d97706", "#dc2626",
-];
-
-function avatarColor(name: string): string {
-  const sum = name.split("").reduce((acc, c) => acc + c.charCodeAt(0), 0);
-  return AVATAR_COLORS[sum % AVATAR_COLORS.length];
-}
-
-function initials(name: string): string {
-  return name.split(" ").map((p) => p[0]).join("").slice(0, 2).toUpperCase();
-}
-
 function UserBadge({
   user,
   onSwitch,
@@ -34,9 +21,6 @@ function UserBadge({
   user: SelectedUser;
   onSwitch: () => void;
 }) {
-  const isVendor = user.userRole === "vendor";
-  const isBuyer = user.userRole === "buyer";
-
   return (
     <div
       style={{
@@ -46,70 +30,25 @@ function UserBadge({
         zIndex: 500,
         display: "flex",
         alignItems: "center",
-        gap: 8,
+        gap: 12,
         background: "#fff",
         border: "1.5px solid #e5e7eb",
         borderRadius: 12,
-        padding: "6px 10px 6px 8px",
+        padding: "9px 12px",
         boxShadow: "0 2px 12px rgba(0,0,0,0.09)",
       }}
     >
-      {/* Avatar */}
-      {user.avatarUrl ? (
-        <img
-          src={user.avatarUrl}
-          alt={user.name}
-          style={{ width: 28, height: 28, borderRadius: "50%", objectFit: "cover" }}
-        />
-      ) : (
-        <div
-          style={{
-            width: 28,
-            height: 28,
-            borderRadius: "50%",
-            background: avatarColor(user.name),
-            color: "#fff",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            fontSize: 11,
-            fontWeight: 700,
-            flexShrink: 0,
-          }}
-        >
-          {initials(user.name)}
-        </div>
-      )}
-
-      {/* Name + role pill */}
-      <div style={{ display: "flex", flexDirection: "column", gap: 1 }}>
-        <span style={{ fontSize: 12, fontWeight: 700, color: "#111827", lineHeight: 1.2 }}>
-          {user.name.split(" ")[0]}
-          {user.username && (
-            <span style={{ fontWeight: 400, color: "#9ca3af", marginLeft: 4 }}>
-              @{user.username}
-            </span>
-          )}
+      <div style={{ display: "flex", alignItems: "baseline", gap: 6 }}>
+        <span style={{ fontSize: 12, fontWeight: 600, color: "#6b7280" }}>
+          Current user:
         </span>
-        {user.userRole && (
-          <span
-            style={{
-              fontSize: 10,
-              fontWeight: 600,
-              letterSpacing: "0.05em",
-              textTransform: "uppercase",
-              color: isVendor ? "#4f46e5" : isBuyer ? "#059669" : "#6b7280",
-            }}
-          >
-            {isVendor ? "🏭 Vendor" : "🛒 Buyer"}
-          </span>
-        )}
+        <span style={{ fontSize: 14, fontWeight: 700, color: "#111827" }}>
+          {user.name}
+        </span>
       </div>
 
-      {/* Divider */}
-      <div style={{ width: 1, height: 24, background: "#e5e7eb", marginLeft: 2 }} />
+      <div style={{ width: 1, height: 22, background: "#e5e7eb" }} />
 
-      {/* Switch user */}
       <button
         type="button"
         onClick={onSwitch}
@@ -118,20 +57,17 @@ function UserBadge({
           border: "none",
           background: "transparent",
           cursor: "pointer",
-          padding: "2px 4px",
+          padding: "4px 6px",
           borderRadius: 6,
-          color: "#9ca3af",
-          fontSize: 11,
+          color: "#6366f1",
+          fontSize: 13,
           fontWeight: 600,
-          display: "flex",
-          alignItems: "center",
-          gap: 3,
           transition: "color 0.12s",
         }}
-        onMouseEnter={(e) => { (e.currentTarget as HTMLButtonElement).style.color = "#6366f1"; }}
-        onMouseLeave={(e) => { (e.currentTarget as HTMLButtonElement).style.color = "#9ca3af"; }}
+        onMouseEnter={(e) => { (e.currentTarget as HTMLButtonElement).style.color = "#4f46e5"; }}
+        onMouseLeave={(e) => { (e.currentTarget as HTMLButtonElement).style.color = "#6366f1"; }}
       >
-        ⇄ Switch
+        Switch
       </button>
     </div>
   );
@@ -140,12 +76,16 @@ function UserBadge({
 function App() {
   const [selectedUser, setSelectedUser] = useState<SelectedUser | null>(null);
   const [screen, setScreen] = useState<"vendor" | "chat">("vendor");
+  const [activeChatConversationId, setActiveChatConversationId] = useState<Id<"conversations"> | null>(null);
+  const [pendingChatUserId, setPendingChatUserId] = useState<Id<"users"> | null>(null);
   const [widgetConvId, setWidgetConvId] = useState<Id<"conversations"> | null>(null);
   const [chatWidgetOpen, setChatWidgetOpen] = useState(false);
 
   const handleSelectUser = (user: SelectedUser) => {
     setSelectedUser(user);
     setScreen("vendor");
+    setActiveChatConversationId(null);
+    setPendingChatUserId(null);
     setWidgetConvId(null);
     setChatWidgetOpen(false);
   };
@@ -153,14 +93,32 @@ function App() {
   const handleSwitchUser = () => {
     setSelectedUser(null);
     setScreen("vendor");
+    setActiveChatConversationId(null);
+    setPendingChatUserId(null);
     setWidgetConvId(null);
     setChatWidgetOpen(false);
   };
 
   const handleCollapseToMain = (convId: Id<"conversations">) => {
+    setActiveChatConversationId(convId);
+    setPendingChatUserId(null);
     setWidgetConvId(convId);
     setChatWidgetOpen(true);
     setScreen("vendor");
+  };
+
+  const handleOpenVendorChat = (otherUserId: Id<"users">) => {
+    if (!selectedUser) return;
+    setActiveChatConversationId(null);
+    setPendingChatUserId(otherUserId);
+    setWidgetConvId(null);
+    setChatWidgetOpen(false);
+    setScreen("chat");
+  };
+
+  const handleChatConversationCreated = (conversationId: Id<"conversations">) => {
+    setActiveChatConversationId(conversationId);
+    setPendingChatUserId(null);
   };
 
   if (!selectedUser) {
@@ -183,6 +141,9 @@ function App() {
         <MessagingPage
           onCollapseToMain={handleCollapseToMain}
           currentUserId={selectedUser._id}
+          initialConversationId={activeChatConversationId}
+          pendingRecipientId={pendingChatUserId}
+          onConversationCreated={handleChatConversationCreated}
         />
       </div>
     );
@@ -190,13 +151,15 @@ function App() {
 
   return (
     <>
-      <VendorDetailPage onOpenChat={() => setScreen("chat")} />
+      <VendorDetailPage onOpenChat={handleOpenVendorChat} />
       <UserBadge user={selectedUser} onSwitch={handleSwitchUser} />
       <FloatingChatWidget
         isOpen={chatWidgetOpen}
         onToggle={() => setChatWidgetOpen((o) => !o)}
         onOpenFullChat={() => {
           setChatWidgetOpen(false);
+          setPendingChatUserId(null);
+          setActiveChatConversationId(widgetConvId);
           setScreen("chat");
         }}
         initialConvId={widgetConvId}
