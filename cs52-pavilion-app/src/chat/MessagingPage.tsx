@@ -577,6 +577,7 @@ function PendingDirectMessage({
         </p>
       </div>
       {error && <div className="chat-menu-error">{error}</div>}
+      <SuggestedQuestionsChips onSelect={(q) => setInputValue(q)} />
       <Composer
         inputValue={inputValue}
         onChange={setInputValue}
